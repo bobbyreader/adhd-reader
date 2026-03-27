@@ -75,12 +75,145 @@
   <div id="reader" style="display:none"></div>
   <input type="file" id="file-input" accept=".html,.txt,.md" style="display:none" />
   <script>
-    // MVP 阶段先放空，等任务 2 再填入
     console.log('ADHD Reader loaded');
 
-    // 桩函数，等后续任务填入真实实现
-    function enterReader(content, type, url) {} // 桩函数，等 Task 4 实现
-    function readFile(file) {}                   // 桩函数，等 Task 9 实现
+    let currentSource = null; // { type: 'paste'|'url'|'file', content, url?, title? }
+
+    function enterReader(content, type, url) {
+      currentSource = { type, content, url };
+      document.getElementById('home').style.display = 'none';
+      document.getElementById('reader').style.display = 'block';
+      renderReader();
+    }
+
+    function exitReader() {
+      document.getElementById('reader').style.display = 'none';
+      document.getElementById('home').style.display = 'flex';
+      currentSource = null;
+    }
+
+    function renderReader() {
+      const reader = document.getElementById('reader');
+      const title = currentSource.url
+        ? new URL(currentSource.url).hostname
+        : currentSource.type === 'paste' ? '粘贴内容' : '文件';
+
+      reader.innerHTML = `
+        <style>
+          #reader { min-height: 100vh; background: #faf8f5; }
+          #progress-bar {
+            position: fixed; top: 0; left: 0; height: 3px;
+            background: #4a9eff; width: 0%; z-index: 100;
+            transition: width 0.1s;
+          }
+          #reader-content {
+            max-width: 680px; margin: 0 auto; padding: 3rem 1.5rem;
+            font-size: 18px; line-height: 1.9; color: #333;
+            font-family: 'Source Han Serif CN', 'Noto Serif SC', serif;
+            height: calc(100vh - 60px); overflow-y: auto;
+          }
+          #reader-content h1 { font-size: 1.6rem; margin: 1.5rem 0 1rem; }
+          #reader-content h2 { font-size: 1.3rem; margin: 1.2rem 0 0.8rem; }
+          #reader-content p { margin: 0.8rem 0; }
+          #reader-content img { max-width: 100%; border-radius: 4px; }
+          #focus-mode {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: #faf8f5; z-index: 50; display: none;
+          }
+          #focus-mode.active { display: block; }
+          #focus-mode .focus-content {
+            max-width: 680px; margin: 0 auto; padding: 4rem 1.5rem;
+            font-size: 20px; line-height: 2;
+          }
+          #focus-mode .focus-edge-top,
+          #focus-mode .focus-edge-bottom {
+            position: absolute; left: 0; right: 0; height: 60px;
+            cursor: pointer;
+          }
+          #focus-mode .focus-edge-top { top: 0; }
+          #focus-mode .focus-edge-bottom { bottom: 0; }
+          #reader-toolbar {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            background: #fff; border-top: 1px solid #eee;
+            padding: 0.5rem 1rem; display: flex; gap: 0.5rem;
+            justify-content: center; z-index: 90;
+          }
+          .toolbar-btn {
+            padding: 6px 14px; border: 1px solid #ddd;
+            border-radius: 4px; background: #fff; cursor: pointer; font-size: 0.85rem;
+          }
+          .toolbar-btn:hover { background: #f5f5f5; }
+          #exit-focus { position: fixed; bottom: 3rem; right: 1rem; font-size: 0.8rem; color: #888; display: none; z-index: 95; }
+          #exit-focus.visible { display: block; }
+        </style>
+
+        <div id="progress-bar"></div>
+        <div id="focus-mode">
+          <div class="focus-edge-top" onclick="toggleFocusMode()"></div>
+          <div class="focus-content" id="focus-content"></div>
+          <div class="focus-edge-bottom" onclick="toggleFocusMode()"></div>
+        </div>
+
+        <div id="reader-content">${currentSource.content}</div>
+
+        <div id="reader-toolbar">
+          <button class="toolbar-btn" id="btn-focus">专注 F</button>
+          <button class="toolbar-btn" id="btn-notes">笔记</button>
+          <button class="toolbar-btn" id="btn-sync">📤 同步 Obsidian</button>
+          <button class="toolbar-btn" id="btn-settings">⚙️</button>
+          <button class="toolbar-btn" id="btn-back">← 返回</button>
+        </div>
+        <div id="exit-focus">按 Esc 退出专注模式</div>
+      `;
+
+      setupReaderEvents();
+    }
+
+    function setupReaderEvents() {
+      // 返回
+      document.getElementById('btn-back').onclick = exitReader;
+
+      // 滚动 → 更新进度（监听 #reader-content 的滚动）
+      const content = document.getElementById('reader-content');
+      const bar = document.getElementById('progress-bar');
+      content.addEventListener('scroll', () => {
+        const scrollTop = content.scrollTop;
+        const docHeight = content.scrollHeight - content.clientHeight;
+        const pct = docHeight > 0 ? (scrollTop / docHeight * 100) : 0;
+        bar.style.width = pct + '%';
+      }, { passive: true });
+
+      // 专注模式
+      document.getElementById('btn-focus').onclick = toggleFocusMode;
+
+      // 键盘快捷键
+      document.onkeydown = (e) => {
+        if (e.key === 'Escape' && document.getElementById('focus-mode').classList.contains('active')) {
+          toggleFocusMode();
+        }
+        if (e.key === 'f' && !e.ctrlKey && !e.metaKey && document.activeElement.tagName !== 'INPUT') {
+          toggleFocusMode();
+        }
+      };
+    }
+
+    function toggleFocusMode() {
+      const fm = document.getElementById('focus-mode');
+      const btn = document.getElementById('btn-focus');
+      const exit = document.getElementById('exit-focus');
+      fm.classList.toggle('active');
+      if (fm.classList.contains('active')) {
+        document.getElementById('focus-content').innerHTML = document.getElementById('reader-content').innerHTML;
+        btn.textContent = '退出专注';
+        exit.classList.add('visible');
+      } else {
+        btn.textContent = '专注 F';
+        exit.classList.remove('visible');
+      }
+    }
+
+    // 桩函数，等 Task 9 实现
+    function readFile(file) {}
 
     async function fetchUrl(url) {
       const proxy = 'https://api.allorigins.io/raw?url=' + encodeURIComponent(url);
