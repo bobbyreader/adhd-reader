@@ -194,6 +194,19 @@
         <div id="exit-focus">按 Esc 退出专注模式</div>
       `;
 
+      // 恢复上次的滚动位置
+      setTimeout(() => {
+        const saved = sessionStorage.getItem('adhd-resume');
+        if (saved) {
+          sessionStorage.removeItem('adhd-resume');
+          const data = JSON.parse(saved);
+          const content = document.getElementById('reader-content');
+          if (content && data.scrollTop) {
+            content.scrollTop = data.scrollTop;
+          }
+        }
+      }, 100);
+
       setupReaderEvents();
     }
 
@@ -240,6 +253,9 @@
           toggleFocusMode();
         }
       };
+
+      // 每 30 秒自动保存进度
+      setInterval(saveProgress, 30000);
     }
 
     function toggleFocusMode() {
@@ -498,6 +514,28 @@
       const file = e.dataTransfer.files[0];
       if (file) readFile(file);
     };
+
+    // 首页加载时检测"继续上次"
+    window.addEventListener('DOMContentLoaded', () => {
+      const progress = loadProgress();
+      const lastKey = Object.keys(progress).sort((a, b) => progress[b].timestamp - progress[a].timestamp)[0];
+      if (lastKey && progress[lastKey]) {
+        const last = progress[lastKey];
+        const age = Date.now() - last.timestamp;
+        if (age < 7 * 24 * 60 * 60 * 1000) { // 7 天内
+          const btn = document.createElement('button');
+          btn.className = 'btn';
+          btn.id = 'btn-continue';
+          btn.textContent = '继续上次阅读';
+          btn.style.cssText = 'margin-top:1rem;background:#4a9eff;';
+          btn.onclick = () => {
+            sessionStorage.setItem('adhd-resume', JSON.stringify(last));
+            enterReader(last.url || last.content || 'paste', last.url ? 'url' : 'paste', last.url || null);
+          };
+          document.querySelector('.btn-row').appendChild(btn);
+        }
+      }
+    });
   </script>
 </body>
 </html>
