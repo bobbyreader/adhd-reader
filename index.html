@@ -7,10 +7,72 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: system-ui, sans-serif; }
+    #home {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      background: #faf8f5;
+    }
+    #home h1 { font-size: 1.8rem; margin-bottom: 2rem; color: #333; }
+    #url-input {
+      width: 100%;
+      max-width: 500px;
+      padding: 12px 16px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-bottom: 1rem;
+    }
+    #url-input:focus { border-color: #666; outline: none; }
+    .btn-row { display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      background: #333;
+      color: #fff;
+    }
+    .btn:hover { background: #555; }
+    .drop-zone {
+      margin-top: 2rem;
+      padding: 2rem;
+      border: 2px dashed #ccc;
+      border-radius: 8px;
+      color: #888;
+      text-align: center;
+    }
+    .drop-zone.dragover { border-color: #666; background: #f0f0f0; }
+    .settings-btn {
+      position: fixed;
+      bottom: 1rem;
+      right: 1rem;
+      background: transparent;
+      color: #888;
+      font-size: 0.85rem;
+    }
   </style>
 </head>
 <body>
-  <div id="app"></div>
+  <div id="home">
+    <h1>ADHD 专注阅读器</h1>
+    <input id="url-input" placeholder="粘贴 URL 或文章内容..." />
+    <div class="btn-row">
+      <button class="btn" id="btn-paste">📄 粘贴文本</button>
+      <button class="btn" id="btn-fetch">🔗 抓取链接</button>
+      <button class="btn" id="btn-upload">📁 上传文件</button>
+    </div>
+    <div class="drop-zone" id="drop-zone">
+      或拖拽 .html / .txt / .md 文件到这里
+    </div>
+    <button class="btn settings-btn" id="btn-settings">⚙️ 设置</button>
+  </div>
+  <div id="reader" style="display:none"></div>
+  <input type="file" id="file-input" accept=".html,.txt,.md" style="display:none" />
   <script>
     // MVP 阶段先放空，等任务 2 再填入
     console.log('ADHD Reader loaded');
@@ -18,6 +80,33 @@
     // 桩函数，等后续任务填入真实实现
     function enterReader(content, type, url) {} // 桩函数，等 Task 4 实现
     function readFile(file) {}                   // 桩函数，等 Task 9 实现
+
+    // Step 2: 绑定粘贴文本按钮
+    document.getElementById('btn-paste').onclick = () => {
+      const text = document.getElementById('url-input').value.trim();
+      if (text) enterReader(text, 'paste');
+    };
+    document.getElementById('url-input').onkeydown = (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-paste').click();
+    };
+
+    // Step 3: 绑定上传按钮
+    document.getElementById('btn-upload').onclick = () => document.getElementById('file-input').click();
+    document.getElementById('file-input').onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) readFile(file);
+    };
+
+    // Step 4: 绑定拖拽
+    const dz = document.getElementById('drop-zone');
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('dragover'); };
+    dz.ondragleave = () => dz.classList.remove('dragover');
+    dz.ondrop = (e) => {
+      e.preventDefault();
+      dz.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file) readFile(file);
+    };
   </script>
 </body>
 </html>
