@@ -106,6 +106,89 @@
       localStorage.setItem(STORAGE_KEY_PROGRESS, JSON.stringify(progress));
     }
 
+    function loadSettings() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY_SETTINGS) || 'null') || {
+          fontSize: 18, lineHeight: 1.9, fontFamily: 'serif', theme: 'light'
+        };
+      } catch {
+        return { fontSize: 18, lineHeight: 1.9, fontFamily: 'serif', theme: 'light' };
+      }
+    }
+
+    function toggleSettings() {
+      const existing = document.getElementById('settings-panel');
+      if (existing) { existing.remove(); return; }
+
+      const s = loadSettings();
+      const panel = document.createElement('div');
+      panel.id = 'settings-panel';
+      panel.style.cssText = `
+        position: fixed; right: 0; top: 0; bottom: 0; width: 280px;
+        background: #fff; border-left: 1px solid #ddd;
+        padding: 1rem; z-index: 160;
+      `;
+      panel.innerHTML = `
+        <h3 style="margin-bottom:1rem">⚙️ 设置</h3>
+        <label style="display:block;margin-bottom:0.5rem">
+          字号: <span id="fs-val">${s.fontSize}px</span>
+          <input type="range" min="14" max="28" value="${s.fontSize}" id="fs-slider"
+            style="width:100%" />
+        </label>
+        <label style="display:block;margin-bottom:0.5rem">
+          行高: <span id="lh-val">${s.lineHeight}</span>
+          <input type="range" min="1.4" max="2.8" step="0.1" value="${s.lineHeight}" id="lh-slider"
+            style="width:100%" />
+        </label>
+        <label style="display:block;margin-bottom:0.5rem">
+          字体:
+          <select id="font-select" style="width:100%;padding:4px">
+            <option value="serif" ${s.fontFamily==='serif'?'selected':''}>思源宋体</option>
+            <option value="sans-serif" ${s.fontFamily==='sans-serif'?'selected':''}>思源黑体</option>
+          </select>
+        </label>
+        <label style="display:block;margin-bottom:1rem">
+          主题:
+          <select id="theme-select" style="width:100%;padding:4px">
+            <option value="light" ${s.theme==='light'?'selected':''}>浅色（米白）</option>
+            <option value="dark" ${s.theme==='dark'?'selected':''}>深色</option>
+          </select>
+        </label>
+        <button class="toolbar-btn" onclick="applySettings()" style="width:100%">应用</button>
+      `;
+      document.body.appendChild(panel);
+
+      panel.querySelector('#fs-slider').oninput = (e) =>
+        panel.querySelector('#fs-val').textContent = e.target.value + 'px';
+      panel.querySelector('#lh-slider').oninput = (e) =>
+        panel.querySelector('#lh-val').textContent = e.target.value;
+    }
+
+    function applySettings() {
+      const s = {
+        fontSize: parseInt(document.getElementById('fs-slider').value),
+        lineHeight: parseFloat(document.getElementById('lh-slider').value),
+        fontFamily: document.getElementById('font-select').value,
+        theme: document.getElementById('theme-select').value
+      };
+      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(s));
+
+      const content = document.getElementById('reader-content');
+      const reader = document.getElementById('reader');
+      if (content) {
+        content.style.fontSize = s.fontSize + 'px';
+        content.style.lineHeight = s.lineHeight;
+        content.style.fontFamily = s.fontFamily === 'serif'
+          ? "'Source Han Serif CN', 'Noto Serif SC', serif"
+          : "'Source Han Sans CN', 'Noto Sans SC', sans-serif";
+      }
+      if (reader) {
+        reader.style.background = s.theme === 'dark' ? '#1a1a1a' : '#faf8f5';
+        if (content) content.style.color = s.theme === 'dark' ? '#e0e0e0' : '#333';
+      }
+      document.getElementById('settings-panel')?.remove();
+    }
+
     function enterReader(content, type, url) {
       currentSource = { type, content, url };
       document.getElementById('home').style.display = 'none';
@@ -243,6 +326,9 @@
 
       // 同步 Obsidian
       document.getElementById('btn-sync').onclick = syncToObsidian;
+
+      // 设置
+      document.getElementById('btn-settings').onclick = toggleSettings;
 
       // 键盘快捷键
       document.onkeydown = (e) => {
@@ -535,6 +621,7 @@
           document.querySelector('.btn-row').appendChild(btn);
         }
       }
+      document.getElementById('btn-settings').onclick = toggleSettings;
     });
   </script>
 </body>
