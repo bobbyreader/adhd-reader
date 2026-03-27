@@ -56,6 +56,7 @@
       font-size: 0.85rem;
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
 </head>
 <body>
   <div id="home">
@@ -80,6 +81,42 @@
     // 桩函数，等后续任务填入真实实现
     function enterReader(content, type, url) {} // 桩函数，等 Task 4 实现
     function readFile(file) {}                   // 桩函数，等 Task 9 实现
+
+    async function fetchUrl(url) {
+      const proxy = 'https://api.allorigins.io/raw?url=' + encodeURIComponent(url);
+      const resp = await fetch(proxy);
+      if (!resp.ok) throw new Error('抓取失败');
+      const html = await resp.text();
+      return purifyHTML(html);
+    }
+
+    function purifyHTML(html) {
+      // 用 DOMPurify 基础净化
+      let clean = DOMPurify.sanitize(html, { RETURN_DOM: true, USE_TEMPLATE: false });
+
+      // 移除干扰元素
+      const tagsToRemove = ['script', 'style', 'iframe', 'nav', 'footer', 'aside',
+                            'header', 'form', 'button', 'input', 'advertisement', 'ad', 'sidebar'];
+      tagsToRemove.forEach(tag => {
+        clean.querySelectorAll(tag).forEach(el => el.remove());
+      });
+
+      // 提取 body 内容
+      const body = clean.querySelector('body') || clean;
+      return body.innerHTML;
+    }
+
+    // Step 4: 绑定抓取链接按钮
+    document.getElementById('btn-fetch').onclick = async () => {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) return;
+      try {
+        const content = await fetchUrl(url);
+        enterReader(content, 'url', url);
+      } catch (err) {
+        alert('抓取失败: ' + err.message);
+      }
+    };
 
     // Step 2: 绑定粘贴文本按钮
     document.getElementById('btn-paste').onclick = () => {
