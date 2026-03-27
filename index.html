@@ -79,6 +79,33 @@
 
     let currentSource = null; // { type: 'paste'|'url'|'file', content, url?, title? }
 
+    const STORAGE_KEY_NOTES = 'adhd-reader-notes';
+    const STORAGE_KEY_PROGRESS = 'adhd-reader-progress';
+    const STORAGE_KEY_SETTINGS = 'adhd-reader-settings';
+
+    function loadNotes() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY_NOTES) || '[]');
+    }
+    function saveNotes(notes) {
+      localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(notes));
+    }
+
+    function loadProgress() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY_PROGRESS) || '{}');
+    }
+    function saveProgress() {
+      if (!currentSource) return;
+      const scrollTop = document.getElementById('reader-content')?.scrollTop || 0;
+      const progress = loadProgress();
+      progress[currentSource.url || 'paste-' + Date.now()] = {
+        url: currentSource.url,
+        title: currentSource.title || '未命名',
+        scrollTop,
+        timestamp: Date.now()
+      };
+      localStorage.setItem(STORAGE_KEY_PROGRESS, JSON.stringify(progress));
+    }
+
     function enterReader(content, type, url) {
       currentSource = { type, content, url };
       document.getElementById('home').style.display = 'none';
@@ -184,11 +211,22 @@
         bar.style.width = pct + '%';
       }, { passive: true });
 
+      // 文字选中高亮
+      document.getElementById('reader-content').onmouseup = (e) => {
+        const sel = window.getSelection();
+        const text = sel.toString().trim();
+        if (!text) return;
+        showHighlightPopup(text, sel.getRangeAt(0).getBoundingClientRect());
+      };
+
       // 专注模式
       document.getElementById('btn-focus').onclick = toggleFocusMode;
 
       // 目录
       document.getElementById('btn-toc').onclick = toggleTOC;
+
+      // 笔记
+      document.getElementById('btn-notes').onclick = toggleNotes;
 
       // 键盘快捷键
       document.onkeydown = (e) => {
@@ -259,6 +297,91 @@
       }
       document.getElementById('toc-panel')?.remove();
     };
+
+    function showHighlightPopup(text, rect) {
+      document.querySelector('.highlight-popup')?.remove();
+
+      const popup = document.createElement('div');
+      popup.className = 'highlight-popup';
+      popup.style.cssText = `
+        position: fixed; top: ${rect.bottom + 8}px; left: ${rect.left}px;
+        background: #fff; border: 1px solid #ddd; border-radius: 6px;
+        padding: 8px; display: flex; gap: 6px; z-index: 200;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      `;
+      ['#fff59d', '#90caf9', '#f48fb1'].forEach(color => {
+        const btn = document.createElement('button');
+        btn.style.cssText = `width:24px;height:24px;background:${color};border:2px solid ${color};border-radius:50%;cursor:pointer;`;
+        btn.onclick = () => {
+          applyHighlight(text, color);
+          popup.remove();
+        };
+        popup.appendChild(btn);
+      });
+      document.body.appendChild(popup);
+
+      setTimeout(() => {
+        document.onclick = (e) => {
+          if (!popup.contains(e.target)) { popup.remove(); document.onclick = null; }
+        };
+      }, 0);
+    }
+
+    function applyHighlight(text, color) {
+      const notes = loadNotes();
+      const note = {
+        id: Date.now().toString(),
+        url: currentSource.url || 'paste',
+        highlightText: text,
+        startOffset: 0, endOffset: 0,
+        color,
+        note: '',
+        createdAt: Date.now()
+      };
+      notes.push(note);
+      saveNotes(notes);
+
+      // 用 mark 标签包裹选中文字
+      const content = document.getElementById('reader-content');
+      const html = content.innerHTML;
+      content.innerHTML = html.replace(text, `<mark style="background:${color}">${text}</mark>`);
+    }
+
+    function toggleNotes() {
+      const existing = document.getElementById('notes-panel');
+      if (existing) { existing.remove(); return; }
+
+      const notes = loadNotes().filter(n => n.url === (currentSource.url || 'paste'));
+      const panel = document.createElement('div');
+      panel.id = 'notes-panel';
+      panel.style.cssText = `
+        position: fixed; right: 0; top: 0; bottom: 0; width: 320px;
+        background: #fff; border-left: 1px solid #ddd;
+        padding: 1rem; overflow-y: auto; z-index: 150;
+        display: flex; flex-direction: column; gap: 0.5rem;
+      `;
+
+      panel.innerHTML = `<h3 style="margin-bottom:0.5rem">📝 笔记</h3>
+        ${notes.length === 0 ? '<p style="color:#888;font-size:0.85rem">选中文字即可添加高亮笔记</p>' : ''}
+        ${notes.map(n => `
+          <div style="padding:0.5rem;border-radius:4px;background:${n.color}22;border-left:3px solid ${n.color}">
+            <p style="font-size:0.85rem;color:#555">"${n.highlightText.slice(0,50)}..."</p>
+            <textarea placeholder="写笔记..." rows="2" style="width:100%;margin-top:4px;border:1px solid #ddd;border-radius:4px;resize:none;font-size:0.85rem"
+              data-id="${n.id}">${n.note}</textarea>
+          </div>
+        `).join('')}
+      `;
+
+      document.body.appendChild(panel);
+
+      panel.querySelectorAll('textarea').forEach(ta => {
+        ta.oninput = () => {
+          const notes2 = loadNotes();
+          const idx = notes2.findIndex(n => n.id === ta.dataset.id);
+          if (idx >= 0) { notes2[idx].note = ta.value; saveNotes(notes2); }
+        };
+      });
+    }
 
     // 桩函数，等 Task 9 实现
     function readFile(file) {}
