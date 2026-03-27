@@ -189,8 +189,9 @@
       document.getElementById('settings-panel')?.remove();
     }
 
-    function enterReader(content, type, url) {
-      currentSource = { type, content, url };
+    function enterReader(content, type, url, title) {
+      currentSource = { type, content, url, title: title || null };
+      if (title) currentSource.title = title;
       document.getElementById('home').style.display = 'none';
       document.getElementById('reader').style.display = 'block';
       renderReader();
@@ -206,7 +207,7 @@
       const reader = document.getElementById('reader');
       const title = currentSource.url
         ? new URL(currentSource.url).hostname
-        : currentSource.type === 'paste' ? '粘贴内容' : '文件';
+        : currentSource.type === 'paste' ? '粘贴内容' : currentSource.title || '文件';
 
       reader.innerHTML = `
         <style>
@@ -535,8 +536,18 @@
       URL.revokeObjectURL(a.href);
     }
 
-    // 桩函数，等 Task 9 实现
-    function readFile(file) {}
+    function readFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        let content = e.target.result;
+        if (file.name.endsWith('.html')) {
+          content = purifyHTML(content);
+        }
+        const title = file.name.replace(/\.[^.]+$/, '');
+        enterReader(content, 'file', title);
+      };
+      reader.readAsText(file);
+    }
 
     async function fetchUrl(url) {
       const proxy = 'https://api.allorigins.io/raw?url=' + encodeURIComponent(url);
@@ -616,7 +627,7 @@
           btn.style.cssText = 'margin-top:1rem;background:#4a9eff;';
           btn.onclick = () => {
             sessionStorage.setItem('adhd-resume', JSON.stringify(last));
-            enterReader(last.url || last.content || 'paste', last.url ? 'url' : 'paste', last.url || null);
+            enterReader(last.url || last.content || 'paste', last.url ? 'url' : 'paste', last.url || null, last.title || null);
           };
           document.querySelector('.btn-row').appendChild(btn);
         }
