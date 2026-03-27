@@ -228,6 +228,9 @@
       // 笔记
       document.getElementById('btn-notes').onclick = toggleNotes;
 
+      // 同步 Obsidian
+      document.getElementById('btn-sync').onclick = syncToObsidian;
+
       // 键盘快捷键
       document.onkeydown = (e) => {
         if (e.key === 'Escape' && document.getElementById('focus-mode').classList.contains('active')) {
@@ -381,6 +384,53 @@
           if (idx >= 0) { notes2[idx].note = ta.value; saveNotes(notes2); }
         };
       });
+    }
+
+    async function syncToObsidian() {
+      const notes = loadNotes().filter(n => n.url === (currentSource.url || 'paste'));
+      if (notes.length === 0) { alert('暂无笔记可同步'); return; }
+
+      // 构建 Markdown 内容
+      const title = currentSource.title || currentSource.url || '粘贴内容';
+      const date = new Date().toLocaleDateString('zh-CN');
+      const mdLines = [`# 读-${title}`, `> 来源: ${currentSource.url || '粘贴文本'}`, `> 日期: ${date}`, ''];
+      notes.forEach(n => {
+        mdLines.push(`## 高亮片段`);
+        mdLines.push(`> "${n.highlightText}"`);
+        if (n.note) { mdLines.push(''); mdLines.push(n.note); }
+        mdLines.push('');
+      });
+
+      const filename = `读-${title.slice(0, 30)}-${date.replace(/\//g, '-')}.md`;
+      const content = mdLines.join('\n');
+
+      // 尝试 File System Access API
+      if ('showDirectoryPicker' in window) {
+        try {
+          const dirHandle = await window.showDirectoryPicker({ writable: true });
+          const fileHandle = await dirHandle.getFileHandle('adhd-reader/' + filename, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          alert('已同步到 Obsidian！');
+          return;
+        } catch (err) {
+          if (err.name !== 'AbortError') console.warn('File System Access 失败:', err);
+        }
+      }
+
+      // Fallback: 下载文件
+      downloadMarkdown(filename, content);
+      alert('Obsidian 直接同步失败，文件已下载，请手动复制到 vault');
+    }
+
+    function downloadMarkdown(filename, content) {
+      const blob = new Blob(['\uFEFF' + content], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
     }
 
     // 桩函数，等 Task 9 实现
