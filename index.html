@@ -161,6 +161,7 @@
           <button class="toolbar-btn" id="btn-notes">笔记</button>
           <button class="toolbar-btn" id="btn-sync">📤 同步 Obsidian</button>
           <button class="toolbar-btn" id="btn-settings">⚙️</button>
+          <button class="toolbar-btn" id="btn-toc">📖 目录</button>
           <button class="toolbar-btn" id="btn-back">← 返回</button>
         </div>
         <div id="exit-focus">按 Esc 退出专注模式</div>
@@ -185,6 +186,9 @@
 
       // 专注模式
       document.getElementById('btn-focus').onclick = toggleFocusMode;
+
+      // 目录
+      document.getElementById('btn-toc').onclick = toggleTOC;
 
       // 键盘快捷键
       document.onkeydown = (e) => {
@@ -211,6 +215,50 @@
         exit.classList.remove('visible');
       }
     }
+
+    function extractHeadings(content) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(content, 'text/html');
+      const headings = [];
+      doc.querySelectorAll('h1, h2').forEach((el, i) => {
+        headings.push({ level: el.tagName.toLowerCase(), text: el.textContent.trim(), index: i });
+      });
+      return headings;
+    }
+
+    function toggleTOC() {
+      const existing = document.getElementById('toc-panel');
+      if (existing) { existing.remove(); return; }
+
+      const headings = extractHeadings(currentSource.content);
+      if (headings.length === 0) { alert('未检测到章节标题'); return; }
+
+      const panel = document.createElement('div');
+      panel.id = 'toc-panel';
+      panel.style.cssText = `
+        position: fixed; left: 0; top: 0; bottom: 0; width: 220px;
+        background: #fff; border-right: 1px solid #ddd;
+        padding: 1rem; overflow-y: auto; z-index: 155;
+      `;
+      panel.innerHTML = `<h3 style="margin-bottom:0.5rem">📖 目录</h3>
+        ${headings.map((h, i) => `
+          <div onclick="scrollToHeading(${i})"
+            style="padding:4px 0;cursor:pointer;font-size:0.85rem;color:#555;
+                   padding-left:${h.level === 'h2' ? '12' : '0'}px">
+            ${h.text || '(无标题)'}
+          </div>
+        `).join('')}
+      `;
+      document.body.appendChild(panel);
+    }
+
+    window.scrollToHeading = (index) => {
+      const headings = document.querySelectorAll('#reader-content h1, #reader-content h2');
+      if (headings[index]) {
+        headings[index].scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      document.getElementById('toc-panel')?.remove();
+    };
 
     // 桩函数，等 Task 9 实现
     function readFile(file) {}
